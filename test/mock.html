@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>CKML Test — Leaflet Mock</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  #root { height: 100%; }
+  #map { position: absolute; inset: 0; }
+  #mockbar {
+    position: fixed; left: 12px; top: 12px; z-index: 10000;
+    background: #fff; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.3);
+    padding: 10px 12px; font: 13px system-ui, sans-serif; max-width: 340px;
+  }
+  #mockbar button { margin: 4px 3px 0 0; padding: 6px 10px; border-radius: 7px; border: 1px solid #0b5fa5; background: #0b5fa5; color: #fff; cursor: pointer; font-weight: 600; }
+  #mocklog { font-size: 12px; color: #27512f; margin-top: 8px; white-space: pre-wrap; max-height: 180px; overflow: auto; }
+</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="parser.js"></script>
+<script src="bridge.js" data-ckml-token="mocktoken"></script>
+</head>
+<body>
+<div id="root"><div id="map"></div></div>
+<div id="mockbar">
+  <b>Mock test:</b> Sudan KML + GeoJSON
+  <div>
+    <button id="btn-kml" type="button">KML yükle</button>
+    <button id="btn-geo" type="button">GeoJSON yükle</button>
+    <button id="btn-clear" type="button">Temizle</button>
+  </div>
+  <div id="mocklog">hazır</div>
+</div>
+<script>
+(function () {
+  var map = L.map('map').setView([39.55, 35.36], 7);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap', maxZoom: 19
+  }).addTo(map);
+  window.__mockMap = map;
+
+  /* React fiber taklidi: portal kök → bileşen → hook zincirinde ref {current: map} */
+  var hookRef = { memoizedState: { current: map }, next: null };
+  var fiberComp = {
+    memoizedState: hookRef,
+    memoizedProps: {},
+    stateNode: null,
+    return: null,
+    child: null,
+    sibling: null
+  };
+  var fiberRoot = {
+    memoizedState: null,
+    memoizedProps: {},
+    stateNode: null,
+    return: null,
+    child: fiberComp,
+    sibling: null
+  };
+  fiberComp.return = fiberRoot;
+  var mapEl = document.getElementById('map');
+  mapEl['__reactFiber$mocktest'] = fiberComp;
+  document.getElementById('root')['__reactFiber$mocktest'] = fiberRoot;
+
+  /* global sızıntıyı azalt: __mockMap dışında map ismi global değildir (L var ama) */
+
+  var logEl = document.getElementById('mocklog');
+  function log(msg) { logEl.textContent += '\n' + msg; logEl.scrollTop = logEl.scrollHeight; }
+  window.__mockLog = log;
+
+  function send(type, payload) {
+    window.postMessage({ source: 'ckml-panel-v1', token: 'mocktoken', type: type, payload: payload || {} }, location.origin);
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.source !== 'ckml-bridge-v1') return;
+    log('bridge ' + d.type + ' ' + JSON.stringify(d));
+    window.__mockLastBridgeMsg = d;
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', function () {
+    send('clear', {});
+  });
+  document.getElementById('btn-kml').addEventListener('click', function () {
+    fetch('sudan_airstrips.kml').then(function (r) { return r.text(); }).then(function (text) {
+      var parsed = window.CKMLParser.parseAny(text, 'sudan_airstrips.kml');
+      log('parsed: ' + JSON.stringify(parsed.stats) + ' doc=' + parsed.docName);
+      send('render', { id: 'ckml-mock-kml', filename: 'sudan_airstrips.kml', geojson: parsed.geojson, fit: true, showLabels: true });
+    }).catch(function (e) { log('FETCH HATA: ' + e.message); });
+  });
+  document.getElementById('btn-geo').addEventListener('click', function () {
+    var gj = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: { name: 'GeoJSON Nokta (Ankara)', color: '#7b1fa2', desc: 'Test noktası' },
+          geometry: { type: 'Point', coordinates: [32.8597, 39.9334] } },
+        { type: 'Feature', properties: { name: 'GeoJSON Çizgi', stroke: '#00838f' },
+          geometry: { type: 'LineString', coordinates: [[32.8, 39.9], [33.0, 40.0], [33.2, 39.95]] } },
+        { type: 'Feature', properties: { name: 'GeoJSON Alan', fill: '#ef6c00' },
+          geometry: { type: 'Polygon', coordinates: [[[32.7, 39.8], [33.1, 39.8], [33.1, 40.1], [32.7, 40.1], [32.7, 39.8]]] } }
+      ]
+    };
+    var parsed = window.CKMLParser.normalizeGeoJSON(gj, 'test.geojson');
+    log('geo parsed: ' + JSON.stringify(parsed.stats));
+    send('render', { id: 'ckml-mock-geo', filename: 'test.geojson', geojson: parsed.geojson, fit: false, showLabels: false });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>CKML Test — Panel (content.js) uçtan uca</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  #map { position: absolute; inset: 0; }
+  #testbar {
+    position: fixed; left: 12px; bottom: 12px; z-index: 10000;
+    background: #fff; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.3);
+    padding: 10px 12px; font: 13px system-ui, sans-serif; max-width: 380px;
+  }
+  #testbar button { margin: 4px 3px 0 0; padding: 6px 10px; border-radius: 7px; border: 1px solid #0b5fa5; background: #0b5fa5; color: #fff; cursor: pointer; font-weight: 600; }
+  #testlog { font-size: 12px; color: #27512f; margin-top: 8px; white-space: pre-wrap; max-height: 120px; overflow: auto; }
+</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  /* chrome API taklidi (content.js'in beklediği kadar) */
+  (function () {
+    var store = {};
+    window.chrome = {
+      runtime: {
+        getURL: function (p) { return p; },
+        onMessage: { addListener: function (fn) { window.__chromeOnMessage = fn; } }
+      },
+      storage: {
+        local: {
+          set: function (obj) { Object.keys(obj).forEach(function (k) { store[k] = obj[k]; }); },
+          get: function (keys, cb) {
+            var out = {};
+            keys.forEach(function (k) { if (k in store) out[k] = store[k]; });
+            cb(out);
+          },
+          remove: function (keys) { keys.forEach(function (k) { delete store[k]; }); }
+        }
+      }
+    };
+  })();
+</script>
+<script src="parser.js"></script>
+<script src="content.js"></script>
+</head>
+<body>
+<div id="map"></div>
+<div id="testbar">
+  <b>Panel testi:</b> content.js + bridge.js uçtan uca
+  <div>
+    <button id="btn-drop-kml" type="button">KML sürükle-bırak</button>
+    <button id="btn-drop-geojson" type="button">GeoJSON sürükle-bırak</button>
+    <button id="btn-panel" type="button">Paneli aç</button>
+  </div>
+  <div id="testlog">hazır</div>
+</div>
+<script>
+(function () {
+  var map = L.map('map').setView([39.55, 35.36], 7);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 19 }).addTo(map);
+  window.__mockMap = map;
+  window.map = map; /* bridge findInWindow stratejisi için gerçekçi global */
+
+
+  var logEl = document.getElementById('testlog');
+  function log(msg) { logEl.textContent += '\n' + msg; }
+  window.__testLog = log;
+
+  function dropFile(name, text, mime) {
+    var dt = new DataTransfer();
+    dt.items.add(new File([text], name, { type: mime || 'application/octet-stream' }));
+    var ev = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+    document.dispatchEvent(ev);
+    log('drop gönderildi: ' + name + ' (' + text.length + ' bayt)');
+  }
+
+  document.getElementById('btn-drop-kml').addEventListener('click', function () {
+    fetch('sudan_airstrips.kml').then(function (r) { return r.text(); }).then(function (t) {
+      dropFile('sudan_airstrips.kml', t, 'application/vnd.google-earth.kml+xml');
+    });
+  });
+  document.getElementById('btn-drop-geojson').addEventListener('click', function () {
+    dropFile('test.geojson', JSON.stringify({ type: 'FeatureCollection', features: [
+      { type: 'Feature', properties: { name: 'Ankara', color: '#7b1fa2' }, geometry: { type: 'Point', coordinates: [32.8597, 39.9334] } },
+      { type: 'Feature', properties: { name: 'Çizgi', stroke: '#00838f' }, geometry: { type: 'LineString', coordinates: [[32.8, 39.9], [33.0, 40.0]] } }
+    ] }), 'application/geo+json');
+  });
+  document.getElementById('btn-panel').addEventListener('click', function () {
+    document.getElementById('ckml-toggle').click();
+  });
+
+  /* panel DOM gözlemcisi: durum satırındaki her değişimi logla */
+  var obsTarget = document.getElementById('ckml-status');
+  if (obsTarget) {
+    new MutationObserver(function () { log('durum: ' + obsTarget.textContent); }).observe(obsTarget, { childList: true, characterData: true, subtree: true });
+  }
+  window.__panelStatus = function () { var s = document.getElementById('ckml-status'); return s ? s.textContent : null; };
+})();
+</script>
+</body>
+</html>

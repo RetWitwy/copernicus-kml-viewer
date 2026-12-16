@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "Copernicus KML/GeoJSON Görüntüleyici",
+    "description": "Tarayıcıda ve mağazada görünen eklenti adı."
+  },
+  "extDescription": {
+    "message": "Yerel KML, KMZ ve GeoJSON dosyalarınızı Copernicus Browser haritasına katman olarak ekler.",
+    "description": "Kısa eklenti açıklaması."
+  }
+}

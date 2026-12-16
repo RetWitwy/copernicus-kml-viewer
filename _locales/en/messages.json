@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "Copernicus KML/GeoJSON Viewer",
+    "description": "Extension name shown in the browser and the web store."
+  },
+  "extDescription": {
+    "message": "Adds your local KML, KMZ and GeoJSON files as layers on the Copernicus Browser map.",
+    "description": "Short extension description."
+  }
+}

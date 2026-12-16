@@ -1,0 +1,331 @@
+/* CKML — panel + işaretleyici + popup stilleri (sayfa CSS'iyle çakışmayı önlemek için .ckml- öneki) */
+
+/* Copernicus Browser'ın kullandığı font yığınıyla aynı */
+:root, #ckml-root {
+  --ckml-font: Arial, Cabin, Tahoma, Verdana, "Helvetica Neue", sans-serif;
+  /* Copernicus Browser'ın kendi mavisi (ör. .credentials arka planı) */
+  --ckml-site-blue: #0a4393;
+}
+
+#ckml-root {
+  position: fixed;
+  top: 84px;
+  right: 14px;
+  z-index: 2147483000;
+  font-family: var(--ckml-font);
+  color: #1c2733;
+}
+
+#ckml-toggle {
+  --ckml-icon-dot: var(--ckml-site-blue);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 2px;
+  padding: 9px 15px 9px 12px;
+  background: var(--ckml-site-blue);
+  color: #fff;
+  font: 600 13px/1 var(--ckml-font);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+}
+#ckml-toggle:hover { background: #0b4ea6; }
+#ckml-toggle.ckml-toggle-active { background: #083a80; }
+.ckml-btn-short { display: none; }
+
+/* Arama çubuğuna yerleşmiş hâli:
+   - arama alanıyla arasında sitenin katman düğmesiyle aynı 10 px boşluk
+   - renkler ters çevrildi: mavi zemin, beyaz yazı
+   - logo yerine kalın "KML" */
+#ckml-toggle.ckml-docked {
+  position: static;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  margin: 0 10px 0 0;
+  border-radius: 0;
+  background: var(--ckml-site-blue);
+  color: #ffffff;
+  --ckml-icon-dot: var(--ckml-site-blue);
+  box-shadow: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#ckml-toggle.ckml-docked svg { display: none; }
+#ckml-toggle.ckml-docked .ckml-btn-full { display: none; }
+#ckml-toggle.ckml-docked .ckml-btn-short {
+  display: inline-block;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: .05em;
+  line-height: 1;
+}
+#ckml-toggle.ckml-docked:hover { background: #0b4ea6; }
+/* Panel açıkken de tam olarak sitenin mavisi kalır */
+#ckml-toggle.ckml-docked.ckml-toggle-active { background: var(--ckml-site-blue); }
+
+/* Panel gövdesi: Copernicus'un indirme penceresiyle aynı dil
+   (beyaz gövde, 3px köşe, yumuşak gölge, koyu mavi başlık çubuğu) */
+#ckml-panel {
+  margin-top: 8px;
+  width: 318px;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .2), 0 10px 30px rgba(0, 0, 0, .22);
+  padding: 0;
+  font-size: 14px;
+  color: #041223;
+}
+#ckml-panel[hidden] { display: none; }
+
+.ckml-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--ckml-site-blue);
+  color: #ffffff;
+  padding: 12px 14px 12px 18px;
+}
+.ckml-panel-title { font-weight: 600; font-size: 16px; }
+#ckml-close {
+  border: 0; background: transparent; font-size: 22px; line-height: 1;
+  cursor: pointer; color: #ffffff; padding: 2px 8px; border-radius: 2px;
+}
+#ckml-close:hover { background: rgba(255, 255, 255, .16); color: #ffffff; }
+
+.ckml-panel-body { padding: 14px 18px 16px; }
+
+.ckml-drop {
+  display: block;
+  border: 1px dashed #9fb3cc;
+  border-radius: 3px;
+  padding: 16px 12px;
+  text-align: center;
+  cursor: pointer;
+  background: #f8fafc;
+}
+.ckml-drop:hover { background: #eef4fb; border-color: var(--ckml-site-blue); }
+.ckml-drop-main { display: block; font-weight: 600; color: var(--ckml-site-blue); font-size: 14px; }
+.ckml-drop-sub { display: block; margin-top: 4px; font-size: 12px; color: #5a6b7a; }
+
+/* Form satırları: sitenin .form-field satırları gibi */
+.ckml-options {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 2px;
+  font-size: 14px;
+}
+.ckml-options[hidden], .ckml-actions[hidden] { display: none; }
+.ckml-options label {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 30px; margin: 2px 0; cursor: pointer;
+}
+/* react-toggle benzeri anahtar */
+.ckml-options input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 34px; height: 18px;
+  margin: 0; padding: 0;
+  border: 0; border-radius: 9px;
+  background: #b9c4cf;
+  cursor: pointer;
+  transition: background .2s;
+  flex: none;
+}
+.ckml-options input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  transition: transform .2s;
+}
+.ckml-options input[type="checkbox"]:checked { background: var(--ckml-site-blue); }
+.ckml-options input[type="checkbox"]:checked::after { transform: translateX(16px); }
+
+.ckml-section-title {
+  font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none;
+  color: #041223; margin: 16px 0 8px;
+}
+
+#ckml-layers { list-style: none; margin: 0; padding: 0; }
+#ckml-layers li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px; border-radius: 2px; background: #f4f7fa; margin-bottom: 4px;
+  border-left: 3px solid var(--ckml-site-blue);
+}
+.ckml-layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.ckml-layer-remove {
+  border: 0; background: transparent; color: #b3261e; font-size: 17px; line-height: 1;
+  cursor: pointer; padding: 0 4px; flex: none;
+}
+
+#ckml-feature-select {
+  width: calc(100% - 60px);
+  height: 30px;
+  padding: 4px 8px;
+  margin-right: 6px;
+  border: 1px solid #c9d2dc;
+  border-radius: 2px;
+  font-size: 13px;
+  background: #fff;
+  color: #041223;
+  vertical-align: middle;
+}
+#ckml-feature-select:focus { outline: 2px solid rgba(10, 67, 147, .35); outline-offset: 0; }
+
+.ckml-btn {
+  border: 1px solid var(--ckml-site-blue);
+  background: var(--ckml-site-blue);
+  color: #fff;
+  border-radius: 2px;
+  padding: 7px 14px;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.ckml-btn:hover { background: #0b4ea6; }
+.ckml-btn:disabled { opacity: .45; cursor: default; }
+.ckml-btn-danger { background: #fff; color: var(--ckml-site-blue); border-color: var(--ckml-site-blue); }
+.ckml-btn-danger:hover { background: #eef4fb; }
+
+.ckml-actions { display: flex; gap: 8px; margin-top: 14px; }
+
+#ckml-status {
+  margin-top: 12px;
+  padding: 9px 10px;
+  border-radius: 2px;
+  background: #eef4fb;
+  color: #041223;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#ckml-status.ckml-status-error { background: #fdecea; color: #8c1d18; }
+#ckml-status:empty { display: none; }
+
+#ckml-drop-overlay {
+  position: fixed; inset: 0; z-index: 2147483001;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(10, 67, 147, .6);
+  color: #fff; font: 600 22px var(--ckml-font);
+  border: 3px dashed #fff; box-sizing: border-box;
+  pointer-events: none;
+}
+#ckml-drop-overlay[hidden] { display: none; }
+
+/* ---------- işaretleyiciler ---------- */
+.ckml-marker {
+  position: absolute;
+  left: 0; top: 0;
+  width: 20px; height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  pointer-events: auto;
+  display: flex; align-items: center; justify-content: center;
+  z-index: 5;
+}
+.ckml-marker-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: block;
+  pointer-events: none;
+}
+.ckml-marker-active { outline: 3px solid #ffca28; outline-offset: 1px; }
+
+.ckml-label {
+  position: absolute;
+  left: 0; top: 0;
+  font: 600 11px/1.25 var(--ckml-font);
+  color: #fff;
+  background: rgba(10, 25, 40, .72);
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  display: none;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ckml-labels-on .ckml-label { display: block; }
+
+.ckml-svg { overflow: visible; }
+
+/* ---------- popup ---------- */
+.ckml-popup-host { position: relative; }
+/* Minimal kart: ince kenarlık, hafif gölge, küçük tipografi */
+.ckml-popup {
+  position: absolute;
+  left: 0; top: 0;
+  width: 264px;
+  max-width: 86vw;
+  overflow: visible;
+  background: #ffffff;
+  color: #041223;
+  border-radius: 2px;
+  border: 1px solid #e5eaf0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
+  padding: 11px 13px 9px;
+  transform: translate(-50%, calc(-100% - 14px));
+  z-index: 1200;
+  font: 12.5px/1.5 var(--ckml-font);
+  pointer-events: auto;
+}
+.ckml-popup::after {
+  content: "";
+  position: absolute;
+  left: 50%; bottom: -5px;
+  width: 9px; height: 9px;
+  background: #ffffff;
+  border-right: 1px solid #e5eaf0;
+  border-bottom: 1px solid #e5eaf0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.ckml-popup-close {
+  position: absolute; right: 4px; top: 3px;
+  border: 0; background: transparent;
+  font-size: 16px; line-height: 1; color: #98a6b3;
+  cursor: pointer; padding: 2px 6px; border-radius: 2px; z-index: 2;
+}
+.ckml-popup-close:hover { background: #f4f7fa; color: #041223; }
+.ckml-popup-title { font-weight: 600; font-size: 13.5px; padding-right: 20px; line-height: 1.35; }
+.ckml-popup-folder { font-size: 11px; color: #8496a6; margin: 1px 0 6px; }
+.ckml-popup-table { border-collapse: collapse; width: 100%; font-size: 11.5px; margin-top: 5px; }
+.ckml-popup-table td { border-top: 1px solid #f0f3f6; padding: 3px 4px; vertical-align: top; word-break: break-word; }
+.ckml-popup-table td:first-child { white-space: nowrap; color: #8496a6; width: 84px; padding-right: 8px; }
+
+/* overlay fallback */
+.ckml-overlay {
+  position: absolute; inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  /* uydu görüntüsü katmanı (leaflet-overlay-pane) 400'de; işaretçiler onun üstünde */
+  z-index: 401;
+}
+.ckml-overlay .ckml-popup { z-index: 1300; }
+
+/* Copernicus sağ kenar harita düğmeleri işaretçi katmanının (401) üstünde kalsın */
+.aoiPanel, .loiPanel, .poiPanel, .measurePanel,
+.histogram-button-wrapper, .img-download-btn-wrapper,
+.timelapsePanelButton, .terrain-viewer-button, .tutorial-infopanel-button {
+  z-index: 402 !important;
+}
