@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-26
+
+### Added
+
+- Feature descriptions are shown in the popup, as plain text.
+- Automated tests for the map bridge and the fallback view.
+
+### Fixed
+
+- A placemark's inline style no longer changes the colour of other placemarks that
+  share the same style.
+- "Show labels" now applies to every layer, not just the first one.
+- Files with more than 2,000 points are now drawn as simple circles; the limit was
+  only applied inside a single MultiPoint.
+- Popups no longer close by themselves in the fallback view.
+- Polygon holes are no longer filled.
+- Removing a layer closes its open popup.
+- Placemarks inside hidden KML folders are no longer shown.
+- Features with out-of-range (KML) or non-numeric (GeoJSON) coordinates are skipped.
+
 ## [1.0.0] - 2026-12-16
 
 ### Added
@@ -35,5 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Markers being hidden under the satellite imagery pane.
 - Panel not being aligned under the KML button.
 
-[Unreleased]: https://github.com/RetWitwy/copernicus-kml-viewer/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/RetWitwy/copernicus-kml-viewer/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/RetWitwy/copernicus-kml-viewer/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RetWitwy/copernicus-kml-viewer/releases/tag/v1.0.0

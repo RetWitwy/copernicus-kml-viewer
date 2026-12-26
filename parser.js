@@ -46,6 +46,19 @@
     return out;
   }
 
+  /* Açıklamalar çoğunlukla HTML'dir (CDATA). DOMParser belgesi etkisizdir:
+     betik çalışmaz, resim indirilmez; yalnızca düz metin alınır. */
+  function htmlToText(v) {
+    var s = String(v == null ? '' : v);
+    if (/<\/?[a-z][^<>]*>|<!--|&(#\d+|#x[0-9a-f]+|[a-z]+\d*);/i.test(s)) {
+      s = s.replace(/<br\s*\/?>|<\/(p|div|tr|li|h[1-6]|table|ul|ol)>/gi, '$&\n').replace(/<\/t[dh]>/gi, '$& ');
+      var body = new DOMParser().parseFromString('<!doctype html><body>' + s, 'text/html').body;
+      Array.prototype.forEach.call(body.querySelectorAll('script, style'), function (el) { el.remove(); });
+      s = body.textContent || '';
+    }
+    return s.replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\r?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   function parseStyleEl(styleEl) {
     var s = { color: null, lineColor: null, fillColor: null, strokeWidth: null, iconScale: null };
     if (!styleEl) return s;
@@ -181,18 +194,20 @@
     var features = [];
     var skipped = 0;
 
-    function walk(node, folderStack) {
+    /* Bir öğe ancak tüm üst klasörleri de görünürse görünür (KML <visibility>) */
+    function walk(node, folderStack, parentHidden) {
       children(node).forEach(function (c) {
         var ln = localName(c);
+        var hidden = parentHidden || childText(c, 'visibility') === '0';
         if (ln === 'folder') {
           var fn = childText(c, 'name');
-          walk(c, fn ? folderStack.concat([fn]) : folderStack);
+          walk(c, fn ? folderStack.concat([fn]) : folderStack, hidden);
         } else if (ln === 'placemark') {
-          var vis = childText(c, 'visibility');
-          if (vis === '0') { skipped++; return; }
-          var geoms = geometriesOf(c, []);
+          if (hidden) { skipped++; return; }
+          var geoms = geometriesOf(c, []).filter(validKmlGeometry);
           if (!geoms.length) { skipped++; return; }
-          var style = resolveStyle(childText(c, 'styleurl'), styleMap, {});
+          /* kopya: satır içi stil, paylaşılan stili değiştirmemeli */
+          var style = Object.assign({}, resolveStyle(childText(c, 'styleurl'), styleMap, {}));
           var inline = childEl(c, 'style') || childEl(c, 'stylemap');
           if (inline) {
             var is = parseStyleEl(inline);
@@ -200,7 +215,8 @@
           }
           var name = childText(c, 'name') || '(unnamed)';
           var descEl = childEl(c, 'description');
-          var description = descEl ? (descEl.innerHTML || descEl.textContent || '') : '';
+          var description = !descEl ? '' :
+            htmlToText(descEl.children.length ? descEl.innerHTML : descEl.textContent);
           var props = {
             name: name,
             description: description,
@@ -228,19 +244,25 @@
             });
           });
         } else if (ln === 'document' || ln === 'kml') {
-          walk(c, folderStack);
+          walk(c, folderStack, hidden);
         }
         /* GroundOverlay / NetworkLink bilinçli olarak atlanır */
       });
     }
-    walk(root, []);
+    walk(root, [], false);
 
     return wrap(features, docName, skipped, Object.keys(styleMap).length);
   }
 
   function validCoord(c) {
-    return Array.isArray(c) && c.length >= 2 && isFinite(c[0]) && isFinite(c[1]) &&
+    return Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) &&
       Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90;
+  }
+  /* KML'de 180° meridyenini aşan çizgiler 180'den büyük boylamla yazılabiliyor; onlara izin ver */
+  function validKmlGeometry(g) {
+    var coords = g.type === 'Point' ? [g.coordinates] :
+      g.type === 'Polygon' ? [].concat.apply([], g.coordinates) : g.coordinates;
+    return coords.every(function (c) { return Math.abs(c[0]) <= 360 && Math.abs(c[1]) <= 90; });
   }
   function validGeometry(g) {
     if (!g || !g.type) return false;
@@ -299,8 +321,13 @@
     }
     if (!props.name) props.name = '(unnamed)';
     if (!props.description) {
-      props.description = String(props.desc || props.DESCRIPTION || props.aciklama || '');
+      /* kullanılan alanı sil ki popup'ta iki kez görünmesin */
+      var descKey = ['desc', 'DESCRIPTION', 'aciklama'].find(function (k) { return props[k]; });
+      props.description = descKey ? props[descKey] : '';
+      if (descKey) delete props[descKey];
     }
+    props.description = htmlToText(
+      typeof props.description === 'object' ? JSON.stringify(props.description) : props.description);
     var color = props._color || props.color || props.fill || props.colour ||
       props['marker-color'] || props.stroke || null;
     if (color && /^#[0-9a-fA-F]{3,8}$/.test(String(color))) props._color = String(color).slice(0, 7);
