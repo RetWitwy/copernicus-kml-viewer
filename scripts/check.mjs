@@ -10,7 +10,7 @@ process.chdir(root);
 const jsFiles = [
   'parser.js', 'bridge.js', 'content.js', 'popup.js',
   'scripts/check.mjs', 'scripts/check-version.mjs', 'scripts/package.mjs', 'scripts/sync-test.mjs',
-  'test/parser.test.mjs'
+  'test/parser.test.mjs', 'test/viewer.test.mjs'
 ];
 for (const f of jsFiles) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
 

@@ -246,6 +246,7 @@
   }
 
   function refreshLayerList() {
+    layersVersion++;
     var ul = $('ckml-layers');
     var wrap = $('ckml-layers-wrap');
     var featWrap = $('ckml-features-wrap');
@@ -303,7 +304,12 @@
   /* ---------------- overlay fallback ----------------
      Harita örneği yakalanamazsa URL'deki lat/lng/zoom ile
      Web Mercator projeksiyonuyla kendi işaretlerimizi çizeriz. */
+  var MAX_MARKERS = 2000; /* üstünde basit daire çizilir (bridge.js ile aynı) */
   var overlay = null, overlayTimer = null;
+  var overlayBody = null;   /* her çizimde yenilenen kısım; popup bunun dışında durur */
+  var overlayKey = '';      /* son çizilen görünüm; değişmediyse yeniden çizilmez */
+  var overlayPopup = null;  /* {el, info, coord} */
+  var layersVersion = 0;
   function overlayContainer() {
     return document.querySelector('.leaflet-container') ||
       document.querySelector('.maplibregl-map') ||
@@ -338,6 +344,9 @@
     if (cs.position === 'static') host.style.position = 'relative';
     overlay = document.createElement('div');
     overlay.className = 'ckml-overlay';
+    overlayBody = document.createElement('div');
+    overlay.appendChild(overlayBody);
+    overlayKey = '';
     host.appendChild(overlay);
     drawOverlay();
     overlayTimer = setInterval(drawOverlay, 350);
@@ -348,6 +357,12 @@
     if (overlayTimer) { clearInterval(overlayTimer); overlayTimer = null; }
     if (overlay && overlay.parentNode) overlay.remove();
     overlay = null;
+    overlayBody = null;
+    overlayPopup = null;
+  }
+  function closeOverlayPopup() {
+    if (overlayPopup) overlayPopup.el.remove();
+    overlayPopup = null;
   }
   function drawOverlay() {
     if (!overlay || !layers.size) return;
@@ -356,8 +371,13 @@
     var host = overlay.parentElement;
     var w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
+    var labelsChk = $('ckml-opt-labels');
+    var showLabels = !!(labelsChk && labelsChk.checked);
+    var key = [view.lat, view.lng, view.zoom, w, h, showLabels, layersVersion].join('|');
+    if (key === overlayKey) return;
+    overlayKey = key;
     var center = mercatorXY(view.lng, view.lat, view.zoom);
-    overlay.innerHTML = '';
+    overlayBody.innerHTML = '';
     var svgNS = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('width', w); svg.setAttribute('height', h);
@@ -370,7 +390,16 @@
     function ptsStr(coords) {
       return coords.map(function (c) { var s = toScreen(c[0], c[1]); return s.x.toFixed(1) + ',' + s.y.toFixed(1); }).join(' ');
     }
+    function ringsPath(rings) {
+      return rings.map(function (r) { return 'M' + ptsStr(r) + 'Z'; }).join('');
+    }
+    var popupLayerAlive = false;
     layers.forEach(function (info) {
+      if (overlayPopup && overlayPopup.info === info) popupLayerAlive = true;
+      var pointCount = info.features.reduce(function (n, f) {
+        var g = f.geometry;
+        return n + (g.type === 'Point' ? 1 : g.type === 'MultiPoint' ? g.coordinates.length : 0);
+      }, 0);
       info.features.forEach(function (f) {
         var props = f.properties || {};
         var g = f.geometry;
@@ -381,12 +410,19 @@
         }
         if (g.type === 'LineString') mk('polyline', { points: ptsStr(g.coordinates), fill: 'none', stroke: props._lineColor || props._color || '#d63a2f', 'stroke-width': 2 });
         else if (g.type === 'MultiLineString') g.coordinates.forEach(function (l) { mk('polyline', { points: ptsStr(l), fill: 'none', stroke: props._color || '#d63a2f', 'stroke-width': 2 }); });
-        else if (g.type === 'Polygon') mk('polygon', { points: ptsStr(g.coordinates[0]), fill: props._color || '#d63a2f', 'fill-opacity': 0.25, stroke: props._color || '#d63a2f', 'stroke-width': 2 });
-        else if (g.type === 'MultiPolygon') g.coordinates.forEach(function (p) { mk('polygon', { points: ptsStr(p[0]), fill: props._color || '#d63a2f', 'fill-opacity': 0.25, stroke: props._color || '#d63a2f', 'stroke-width': 2 }); });
+        else if (g.type === 'Polygon' || g.type === 'MultiPolygon') {
+          (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach(function (rings) {
+            mk('path', { d: ringsPath(rings), fill: props._color || '#d63a2f', 'fill-opacity': 0.25, 'fill-rule': 'evenodd', stroke: props._color || '#d63a2f', 'stroke-width': 2 });
+          });
+        }
         else if (g.type === 'Point' || g.type === 'MultiPoint') {
           var pts = g.type === 'Point' ? [g.coordinates] : g.coordinates;
           pts.forEach(function (c) {
             var s = toScreen(c[0], c[1]);
+            if (pointCount > MAX_MARKERS) {
+              mk('circle', { cx: s.x.toFixed(1), cy: s.y.toFixed(1), r: 6, fill: props._color || '#d63a2f', stroke: '#fff', 'stroke-width': 2 });
+              return;
+            }
             var m = document.createElement('button');
             m.type = 'button'; m.className = 'ckml-marker';
             m.title = props.name || '';
@@ -395,27 +431,31 @@
             m.innerHTML = '<span class="ckml-marker-dot"></span>';
             m.addEventListener('click', function (ev) {
               ev.preventDefault(); ev.stopPropagation();
-              showOverlayPopup(f, c, s);
+              showOverlayPopup(info, f, c, s);
             });
-            overlay.appendChild(m);
-            var labelsChk = $('ckml-opt-labels');
-            if (labelsChk && labelsChk.checked && props.name) {
+            overlayBody.appendChild(m);
+            if (showLabels && props.name) {
               var lab = document.createElement('div');
               lab.className = 'ckml-label';
               lab.style.display = 'block';
               lab.style.transform = 'translate(' + (s.x + 10) + 'px,' + (s.y - 15) + 'px)';
               lab.textContent = String(props.name).slice(0, 48);
-              overlay.appendChild(lab);
+              overlayBody.appendChild(lab);
             }
           });
         }
       });
     });
-    overlay.appendChild(svg);
+    overlayBody.appendChild(svg);
+    if (overlayPopup && !popupLayerAlive) closeOverlayPopup();
+    if (overlayPopup) {
+      var ps = toScreen(overlayPopup.coord[0], overlayPopup.coord[1]);
+      overlayPopup.el.style.left = ps.x + 'px';
+      overlayPopup.el.style.top = ps.y + 'px';
+    }
   }
-  function showOverlayPopup(feature, coord, screen) {
-    var old = overlay.querySelector('.ckml-popup');
-    if (old) old.remove();
+  function showOverlayPopup(info, feature, coord, screen) {
+    closeOverlayPopup();
     var props = feature.properties || {};
     var pop = document.createElement('div');
     pop.className = 'ckml-popup';
@@ -423,15 +463,25 @@
     pop.style.top = screen.y + 'px';
     var rows = '<tr><td><b>Coordinate</b></td><td>' + coord[1].toFixed(6) + ', ' + coord[0].toFixed(6) + '</td></tr>';
     Object.keys(props).forEach(function (k) {
-      if (['name', 'description', '_color', '_lineColor', '_fillColor', '_index'].indexOf(k) >= 0) return;
+      if (['name', 'description', '_color', '_lineColor', '_fillColor', '_index', '_styleUrl', '_strokeWidth', '_iconScale'].indexOf(k) >= 0) return;
       if (!props[k]) return;
       rows += '<tr><td><b>' + k.replace(/</g, '&lt;') + '</b></td><td>' + String(props[k]).replace(/</g, '&lt;') + '</td></tr>';
     });
     pop.innerHTML = '<button type="button" class="ckml-popup-close">×</button>' +
       '<div class="ckml-popup-title">' + String(props.name || '(unnamed)').replace(/</g, '&lt;') + '</div>' +
+      '<div class="ckml-popup-desc" hidden></div>' +
       '<table class="ckml-popup-table">' + rows + '</table>';
-    pop.querySelector('.ckml-popup-close').addEventListener('click', function () { pop.remove(); });
+    if (props.description) {
+      var desc = pop.querySelector('.ckml-popup-desc');
+      desc.textContent = String(props.description);
+      desc.hidden = false;
+      ['wheel', 'mousedown', 'pointerdown', 'touchstart'].forEach(function (n) {
+        desc.addEventListener(n, function (ev) { ev.stopPropagation(); }, { passive: true });
+      });
+    }
+    pop.querySelector('.ckml-popup-close').addEventListener('click', closeOverlayPopup);
     overlay.appendChild(pop);
+    overlayPopup = { el: pop, info: info, coord: coord };
   }
 
   /* ---------------- olaylar ---------------- */

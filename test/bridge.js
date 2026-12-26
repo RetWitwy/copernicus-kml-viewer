@@ -295,7 +295,7 @@
     popupEl.style.left = pt.x + 'px';
     popupEl.style.top = pt.y + 'px';
   }
-  function openPopup(type, map, feature, anchor) {
+  function openPopup(type, map, feature, anchor, layerId) {
     var container = mapContainerOf(type, map);
     if (!container) return;
     if (!container.classList.contains('ckml-popup-host')) {
@@ -318,13 +318,21 @@
       '<button type="button" class="ckml-popup-close" aria-label="Close">×</button>' +
       '<div class="ckml-popup-title">' + escapeHtml(name) + '</div>' +
       (props._folder ? '<div class="ckml-popup-folder">' + escapeHtml(String(props._folder)) + '</div>' : '') +
+      (props.description ? '<div class="ckml-popup-desc">' + escapeHtml(String(props.description)) + '</div>' : '') +
       (rows ? '<table class="ckml-popup-table">' + rows + '</table>' : '');
+    var descEl = popupEl.querySelector('.ckml-popup-desc');
+    if (descEl) {
+      /* uzun açıklama kaydırılırken harita yakınlaşmasın / kaymasın */
+      ['wheel', 'mousedown', 'pointerdown', 'touchstart'].forEach(function (n) {
+        descEl.addEventListener(n, function (ev) { ev.stopPropagation(); }, { passive: true });
+      });
+    }
     popupEl.style.display = 'block';
     var prevState = popupState;
     if (prevState && prevState._moveHandler && prevState.map && prevState.map.off) {
       try { prevState.map.off('move', prevState._moveHandler); } catch (e) { void e; }
     }
-    popupState = { type: type, map: map, anchor: anchor };
+    popupState = { type: type, map: map, anchor: anchor, layerId: layerId };
     popupState._moveHandler = function () { positionPopup(); };
     if (map && map.on) { try { map.on(type === 'maplibre' ? 'move zoom' : 'move zoom zoomend', popupState._moveHandler); } catch (e) { void e; } }
     var closeBtn = popupEl.querySelector('.ckml-popup-close');
@@ -343,6 +351,18 @@
     var e = document.createElementNS(SVGNS, tag);
     Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
     return e;
+  }
+  /* Bu sayının üstünde nokta içeren katmanlar basit daire olarak çizilir */
+  var MAX_MARKERS = 2000;
+  function countPoints(features) {
+    return features.reduce(function (n, f) {
+      var g = f.geometry;
+      return n + (g.type === 'Point' ? 1 : g.type === 'MultiPoint' ? g.coordinates.length : 0);
+    }, 0);
+  }
+  /* Dış halka + delikler tek path'te; fill-rule=evenodd delikleri boş bırakır */
+  function pathFromRings(map, rings) {
+    return rings.map(function (r) { return 'M' + pathFromCoords(map, r) + 'Z'; }).join('');
   }
   function pathFromCoords(map, coords) {
     return coords.map(function (c) {
@@ -366,6 +386,7 @@
     var svg = svgEl('svg', { 'class': 'ckml-svg', style: 'position:absolute;left:0;top:0;overflow:visible;pointer-events:none;' });
     container.appendChild(svg);
 
+    var useMarkers = countPoints(rec.features) <= MAX_MARKERS;
     var items = []; /* {feature, pathEl(s), markerEl, labelEl} */
     rec.features.forEach(function (f) {
       var props = f.properties || {};
@@ -377,34 +398,26 @@
           'stroke-width': String(Math.max(1, props._strokeWidth || 2)), 'stroke-linejoin': 'round'
         });
         svg.appendChild(lp);
-        item.paths.push({ el: lp, coords: g.coordinates, isPoly: false });
+        item.paths.push({ el: lp, coords: g.coordinates });
       } else if (g.type === 'MultiLineString') {
         g.coordinates.forEach(function (line) {
           var p = svgEl('polyline', { fill: 'none', stroke: props._lineColor || props._color || '#d63a2f', 'stroke-width': '2' });
-          svg.appendChild(p); item.paths.push({ el: p, coords: line, isPoly: false });
+          svg.appendChild(p); item.paths.push({ el: p, coords: line });
         });
-      } else if (g.type === 'Polygon') {
-        /* dış halka tek polygon; delikler ayrı path olarak (fill-rule ile basitleştir) */
-        var outer = svgEl('polygon', {
-          fill: props._fillColor || props._color || '#d63a2f', 'fill-opacity': '0.22',
-          stroke: props._lineColor || props._color || '#d63a2f', 'stroke-width': '2', 'stroke-linejoin': 'round'
-        });
-        svg.appendChild(outer);
-        item.paths.push({ el: outer, coords: g.coordinates[0], isPoly: true });
-        (g.coordinates || []).slice(1).forEach(function (ring) {
-          var p = svgEl('polygon', { fill: '#ffffff', 'fill-opacity': '0.0', stroke: props._lineColor || props._color || '#d63a2f', 'stroke-width': '1.5' });
-          svg.appendChild(p); item.paths.push({ el: p, coords: ring, isPoly: true });
-        });
-      } else if (g.type === 'MultiPolygon') {
-        g.coordinates.forEach(function (poly) {
-          var outer = svgEl('polygon', { fill: props._fillColor || props._color || '#d63a2f', 'fill-opacity': '0.22', stroke: props._lineColor || props._color || '#d63a2f', 'stroke-width': '2' });
-          svg.appendChild(outer); item.paths.push({ el: outer, coords: poly[0], isPoly: true });
+      } else if (g.type === 'Polygon' || g.type === 'MultiPolygon') {
+        (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach(function (rings) {
+          var poly = svgEl('path', {
+            fill: props._fillColor || props._color || '#d63a2f', 'fill-opacity': '0.22', 'fill-rule': 'evenodd',
+            stroke: props._lineColor || props._color || '#d63a2f', 'stroke-width': '2', 'stroke-linejoin': 'round'
+          });
+          svg.appendChild(poly);
+          item.paths.push({ el: poly, rings: rings });
         });
       } else if (g.type === 'Point' || g.type === 'MultiPoint') {
         var pts = g.type === 'Point' ? [g.coordinates] : g.coordinates;
         item.pointCoords = pts;
       }
-      if (item.pointCoords && item.pointCoords.length <= 2000) {
+      if (item.pointCoords && useMarkers) {
         item.pointCoords.forEach(function (c, ci) {
           var m = document.createElement('button');
           m.type = 'button';
@@ -416,7 +429,7 @@
           (function (coord) {
             m.addEventListener('click', function (ev) {
               ev.preventDefault(); ev.stopPropagation();
-              openPopup('leaflet', map, f, [coord[0], coord[1]]);
+              openPopup('leaflet', map, f, [coord[0], coord[1]], rec.id);
               highlightLeaflet(item);
             });
           })(c);
@@ -454,8 +467,10 @@
       svg.setAttribute('height', size.y);
       items.forEach(function (item) {
         item.paths.forEach(function (p) {
-          if (!p.coords) return;
-          safe(function () { p.el.setAttribute('points', pathFromCoords(map, p.coords)); });
+          safe(function () {
+            if (p.rings) p.el.setAttribute('d', pathFromRings(map, p.rings));
+            else p.el.setAttribute('points', pathFromCoords(map, p.coords));
+          });
         });
         (item.markers || []).forEach(function (mk) {
           var pt = map.latLngToContainerPoint([mk.coord[1], mk.coord[0]]);
@@ -499,6 +514,7 @@
         this._map = null;
       },
       redraw: redraw,
+      setLabels: function (show) { container.classList.toggle('ckml-labels-on', !!show); },
       /* Leaflet Layer/Evented taklidi:
          Map.addLayer -> layer._layerAdd olayını kontrol eder; Layer._layerAdd
          de getEvents/onAdd/once bekler. Aşağıdakiler o sözleşmeyi karşılar. */
@@ -553,7 +569,7 @@
         var anchor = e.lngLat ? [e.lngLat.lng, e.lngLat.lat] : geomAnchor(f.geometry);
         var feat = { type: 'Feature', geometry: f.geometry, properties: f.properties };
         /* properties MapLibre'da stringleşebilir; sayısal _index'i kurtar */
-        openPopup('maplibre', map, feat, anchor);
+        openPopup('maplibre', map, feat, anchor, rec.id);
       };
       rec._glHandlers = [];
       [id + '-point', id + '-line', id + '-fill'].forEach(function (lid) {
@@ -638,7 +654,7 @@
         var lng = pt[0] / 111319.49;
         var lat = (2 * Math.atan(Math.exp(pt[1] / 111319.49)) - Math.PI / 2) * 180 / Math.PI;
         var feat = { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [lng, lat] } };
-        openPopup('openlayers', map, feat, [lng, lat]);
+        openPopup('openlayers', map, feat, [lng, lat], rec.id);
       }
     };
     map.on('singleclick', rec._olClick);
@@ -709,6 +725,7 @@
   function removeLayer(id) {
     var rec = layers.get(id);
     if (!rec) { pending.delete(id); return false; }
+    if (popupState && popupState.layerId === id) closePopup();
     try {
       if (rec.type === 'leaflet' && rec._leafletLayer) rec.map.removeLayer(rec._leafletLayer);
       else if (rec.type === 'maplibre') removeMaplibre(rec);
@@ -739,14 +756,14 @@
         rec.map.flyToBounds ? rec.map.flyToBounds([[b.minLat, b.minLng], [b.maxLat, b.maxLng]], { padding: [60, 60] })
           : rec.map.fitBounds([[b.minLat, b.minLng], [b.maxLat, b.maxLng]], { padding: [60, 60] });
       }
-      setTimeout(function () { openPopup('leaflet', rec.map, f, anchor); }, 350);
+      setTimeout(function () { if (layers.get(id) === rec) openPopup('leaflet', rec.map, f, anchor, id); }, 350);
     } else if (rec.type === 'maplibre' && rec.map) {
       if (isPoint && anchor) rec.map.flyTo({ center: [anchor[0], anchor[1]], zoom: Math.max(safe(function () { return rec.map.getZoom(); }) || 10, 12) });
       else if (b) rec.map.fitBounds([[b.minLng, b.minLat], [b.maxLng, b.maxLat]], { padding: 60 });
-      setTimeout(function () { openPopup('maplibre', rec.map, f, anchor); }, 350);
+      setTimeout(function () { if (layers.get(id) === rec) openPopup('maplibre', rec.map, f, anchor, id); }, 350);
     } else if (rec.type === 'openlayers' && rec.map) {
       safe(function () { fitRecord(rec, b); });
-      setTimeout(function () { openPopup('openlayers', rec.map, f, anchor); }, 350);
+      setTimeout(function () { if (layers.get(id) === rec) openPopup('openlayers', rec.map, f, anchor, id); }, 350);
     } else {
       return { ok: false, error: 'Map is not ready' };
     }
@@ -798,13 +815,8 @@
       } else if (d.type === 'setLabels') {
         layers.forEach(function (rec) {
           rec.showLabels = !!d.payload.show;
-          if (rec.type === 'leaflet' && rec._leafletLayer && rec._leafletLayer.redraw) rec._leafletLayer.redraw();
-          /* etiket görünürlüğü: container sınıfı */
-          safe(function () {
-            var cont = rec.map.getContainer();
-            var pane = cont && cont.querySelector('.ckml-leaflet-layer');
-            if (pane) pane.classList.toggle('ckml-labels-on', rec.showLabels);
-          });
+          /* her katman kendi kapsayıcısının etiket sınıfını yönetir */
+          if (rec.type === 'leaflet' && rec._leafletLayer) rec._leafletLayer.setLabels(rec.showLabels);
           if (rec.type === 'maplibre' && rec.map) {
             var lid = rec.id.replace(/[^a-zA-Z0-9_-]/g, '');
             safe(function () {

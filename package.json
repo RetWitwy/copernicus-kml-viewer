@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "check": "node scripts/check.mjs",
-    "test": "node --test test/parser.test.mjs",
+    "test": "node --test test/parser.test.mjs test/viewer.test.mjs",
     "package": "node scripts/package.mjs",
     "sync-test": "node scripts/sync-test.mjs",
     "version:check": "node scripts/check-version.mjs"
