@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-26
+
 ### Added
 
 - Feature descriptions are shown in the popup, as plain text.
@@ -53,5 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Markers being hidden under the satellite imagery pane.
 - Panel not being aligned under the KML button.
 
-[Unreleased]: https://github.com/RetWitwy/copernicus-kml-viewer/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/RetWitwy/copernicus-kml-viewer/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/RetWitwy/copernicus-kml-viewer/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RetWitwy/copernicus-kml-viewer/releases/tag/v1.0.0

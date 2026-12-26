@@ -846,8 +846,8 @@
     },
     flyToFeature: flyToFeature,
     removeLayer: removeLayer,
-    version: '1.0.0'
+    version: '1.0.1'
   };
 
-  post('ready', { version: '1.0.0' });
+  post('ready', { version: '1.0.1' });
 })();

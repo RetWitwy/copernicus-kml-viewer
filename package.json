@@ -1,6 +1,6 @@
 {
   "name": "copernicus-kml-viewer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Chrome/Edge extension that shows local KML, KMZ and GeoJSON files as layers on the Copernicus Browser map.",
   "license": "MIT",
